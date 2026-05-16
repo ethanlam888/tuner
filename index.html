@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guitar Tuner</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f14;
+      color: #e8e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: #a0a0c0;
+      text-transform: uppercase;
+    }
+
+    /* ── Meter ── */
+    .meter-wrap {
+      width: min(420px, 100%);
+    }
+
+    .note-display {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .note-name {
+      font-size: 6rem;
+      font-weight: 700;
+      line-height: 1;
+      color: #ffffff;
+      transition: color 0.15s;
+    }
+
+    .note-freq {
+      font-size: 1rem;
+      color: #6060a0;
+      margin-top: 4px;
+    }
+
+    .cents-label {
+      text-align: center;
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+      min-height: 1.5em;
+      transition: color 0.15s;
+    }
+
+    /* needle gauge */
+    .gauge {
+      position: relative;
+      height: 48px;
+      background: #1a1a28;
+      border-radius: 24px;
+      overflow: hidden;
+    }
+
+    .gauge-track {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+    }
+
+    .gauge-center {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2px;
+      height: 100%;
+      background: #4040a0;
+      z-index: 2;
+    }
+
+    .gauge-fill {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      width: 4px;
+      border-radius: 4px;
+      background: #6060e0;
+      left: 50%;
+      transform: translateX(-50%);
+      transition: left 0.1s ease-out, background 0.15s;
+      z-index: 3;
+    }
+
+    .gauge-zone {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      height: 16px;
+      background: rgba(60, 200, 100, 0.15);
+      border-radius: 8px;
+      width: 10%;
+      left: 45%;
+    }
+
+    /* string buttons */
+    .strings {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      width: min(420px, 100%);
+    }
+
+    .string-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 14px 6px;
+      border-radius: 12px;
+      border: 2px solid #2a2a40;
+      background: #16162a;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      color: inherit;
+      font-family: inherit;
+    }
+
+    .string-btn:hover {
+      border-color: #5050b0;
+      background: #1e1e38;
+    }
+
+    .string-btn.active {
+      border-color: #7070e0;
+      background: #202040;
+    }
+
+    .string-btn .str-name {
+      font-size: 1.4rem;
+      font-weight: 700;
+    }
+
+    .string-btn .str-num {
+      font-size: 0.65rem;
+      color: #6060a0;
+    }
+
+    .string-btn .str-freq {
+      font-size: 0.65rem;
+      color: #5050a0;
+    }
+
+    /* control */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #toggleBtn {
+      padding: 14px 40px;
+      border-radius: 50px;
+      border: none;
+      background: #5050e0;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      letter-spacing: 0.05em;
+    }
+
+    #toggleBtn:hover { background: #6060f0; }
+    #toggleBtn:active { transform: scale(0.97); }
+    #toggleBtn.listening { background: #c03060; }
+    #toggleBtn.listening:hover { background: #d04070; }
+
+    .status {
+      font-size: 0.8rem;
+      color: #505080;
+      min-height: 1.2em;
+    }
+
+    /* tuned flash */
+    .note-name.tuned   { color: #40e090; }
+    .note-name.sharp   { color: #e07040; }
+    .note-name.flat    { color: #4090e0; }
+    .gauge-fill.tuned  { background: #40e090; }
+    .gauge-fill.sharp  { background: #e07040; }
+    .gauge-fill.flat   { background: #4090e0; }
+    .cents-label.tuned { color: #40e090; }
+    .cents-label.sharp { color: #e07040; }
+    .cents-label.flat  { color: #4090e0; }
+  </style>
+</head>
+<body>
+
+<h1>Guitar Tuner</h1>
+
+<!-- String selector -->
+<div class="strings" id="stringBtns"></div>
+
+<!-- Main display -->
+<div class="meter-wrap">
+  <div class="note-display">
+    <div class="note-name" id="noteName">–</div>
+    <div class="note-freq" id="noteFreq"></div>
+  </div>
+  <div class="cents-label" id="centsLabel"></div>
+  <div class="gauge">
+    <div class="gauge-zone"></div>
+    <div class="gauge-center"></div>
+    <div class="gauge-fill" id="gaugeFill"></div>
+  </div>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <button id="toggleBtn">Start Listening</button>
+  <div class="status" id="status">Select a string, then press Start.</div>
+</div>
+
+<script>
+// ── Standard guitar tuning (E2 A2 D3 G3 B3 E4) ──
+const STRINGS = [
+  { name: 'E2', freq: 82.41,  num: 6 },
+  { name: 'A2', freq: 110.00, num: 5 },
+  { name: 'D3', freq: 146.83, num: 4 },
+  { name: 'G3', freq: 196.00, num: 3 },
+  { name: 'B3', freq: 246.94, num: 2 },
+  { name: 'E4', freq: 329.63, num: 1 },
+];
+
+const TUNE_THRESHOLD = 5;   // cents — "in tune" zone
+const SHARP_FLAT_MAX = 50;  // cents — gauge edge
+
+let audioCtx = null;
+let analyser = null;
+let stream = null;
+let rafId = null;
+let listening = false;
+let selectedString = null;
+
+// ── Build string buttons ──
+const btnContainer = document.getElementById('stringBtns');
+STRINGS.forEach((s, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'string-btn';
+  btn.dataset.index = i;
+  btn.innerHTML = `
+    <span class="str-name">${s.name[0]}</span>
+    <span class="str-num">String ${s.num}</span>
+    <span class="str-freq">${s.freq.toFixed(1)} Hz</span>
+  `;
+  btn.addEventListener('click', () => selectString(i));
+  btnContainer.appendChild(btn);
+});
+
+function selectString(i) {
+  selectedString = i;
+  document.querySelectorAll('.string-btn').forEach((b, j) => {
+    b.classList.toggle('active', j === i);
+  });
+  resetDisplay();
+}
+
+// ── Audio ──
+async function startListening() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    audioCtx = new AudioContext();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 8192;
+    analyser.smoothingTimeConstant = 0.85;
+    const src = audioCtx.createMediaStreamSource(stream);
+    src.connect(analyser);
+    listening = true;
+    detect();
+    document.getElementById('toggleBtn').textContent = 'Stop';
+    document.getElementById('toggleBtn').classList.add('listening');
+    document.getElementById('status').textContent = 'Listening…';
+  } catch (e) {
+    document.getElementById('status').textContent = 'Microphone access denied.';
+  }
+}
+
+function stopListening() {
+  listening = false;
+  cancelAnimationFrame(rafId);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  stream = null; analyser = null;
+  document.getElementById('toggleBtn').textContent = 'Start Listening';
+  document.getElementById('toggleBtn').classList.remove('listening');
+  document.getElementById('status').textContent = 'Stopped.';
+  resetDisplay();
+}
+
+document.getElementById('toggleBtn').addEventListener('click', () => {
+  if (listening) stopListening(); else startListening();
+});
+
+// ── Pitch detection — autocorrelation ──
+function detectPitch(buf, sampleRate) {
+  const SIZE = buf.length;
+  const MAX_SAMPLES = Math.floor(SIZE / 2);
+  let rms = 0;
+  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / SIZE);
+  if (rms < 0.01) return null; // silence
+
+  const corr = new Float32Array(MAX_SAMPLES);
+  for (let lag = 0; lag < MAX_SAMPLES; lag++) {
+    let s = 0;
+    for (let i = 0; i < MAX_SAMPLES; i++) s += buf[i] * buf[i + lag];
+    corr[lag] = s;
+  }
+
+  // find first dip then first peak
+  let d = 0;
+  while (d < MAX_SAMPLES && corr[d] > corr[d + 1]) d++;
+  let maxCorr = -1, bestLag = -1;
+  for (let i = d; i < MAX_SAMPLES; i++) {
+    if (corr[i] > maxCorr) { maxCorr = corr[i]; bestLag = i; }
+  }
+  if (bestLag === -1 || maxCorr < corr[0] * 0.5) return null;
+
+  // parabolic interpolation for sub-sample accuracy
+  let better = bestLag;
+  if (bestLag > 0 && bestLag < MAX_SAMPLES - 1) {
+    const y1 = corr[bestLag - 1], y2 = corr[bestLag], y3 = corr[bestLag + 1];
+    better = bestLag - (y3 - y1) / (2 * (2 * y2 - y1 - y3));
+  }
+  return sampleRate / better;
+}
+
+function freqToCents(detected, target) {
+  return 1200 * Math.log2(detected / target);
+}
+
+function closestString(freq) {
+  let best = null, minDist = Infinity;
+  STRINGS.forEach((s, i) => {
+    const dist = Math.abs(freqToCents(freq, s.freq));
+    if (dist < minDist) { minDist = dist; best = i; }
+  });
+  return best;
+}
+
+function detect() {
+  if (!listening) return;
+  const buf = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(buf);
+  const freq = detectPitch(buf, audioCtx.sampleRate);
+  updateDisplay(freq);
+  rafId = requestAnimationFrame(detect);
+}
+
+// ── Display ──
+function resetDisplay() {
+  document.getElementById('noteName').textContent = '–';
+  document.getElementById('noteName').className = 'note-name';
+  document.getElementById('noteFreq').textContent = '';
+  document.getElementById('centsLabel').textContent = '';
+  document.getElementById('centsLabel').className = 'cents-label';
+  document.getElementById('gaugeFill').style.left = '50%';
+  document.getElementById('gaugeFill').className = 'gauge-fill';
+}
+
+function updateDisplay(freq) {
+  const nameEl  = document.getElementById('noteName');
+  const freqEl  = document.getElementById('noteFreq');
+  const centsEl = document.getElementById('centsLabel');
+  const fill    = document.getElementById('gaugeFill');
+
+  if (!freq) { resetDisplay(); return; }
+
+  const ref = selectedString !== null ? selectedString : closestString(freq);
+  const s   = STRINGS[ref];
+  const cents = freqToCents(freq, s.freq);
+
+  // clamp gauge: -50..+50 cents → 0..100%
+  const pct = Math.max(0, Math.min(100, 50 + cents * (SHARP_FLAT_MAX / 50)));
+
+  nameEl.textContent = s.name[0] + (s.name.length > 1 ? s.name[1] : '');
+  freqEl.textContent = `${freq.toFixed(1)} Hz  (target ${s.freq.toFixed(2)} Hz)`;
+
+  let state;
+  if (Math.abs(cents) <= TUNE_THRESHOLD) {
+    state = 'tuned';
+    centsEl.textContent = 'In Tune ✓';
+  } else if (cents > 0) {
+    state = 'sharp';
+    centsEl.textContent = `${cents > 0 ? '+' : ''}${cents.toFixed(1)} cents — Too Sharp`;
+  } else {
+    state = 'flat';
+    centsEl.textContent = `${cents.toFixed(1)} cents — Too Flat`;
+  }
+
+  nameEl.className  = `note-name ${state}`;
+  centsEl.className = `cents-label ${state}`;
+  fill.className    = `gauge-fill ${state}`;
+  fill.style.left   = `${pct}%`;
+}
+</script>
+</body>
+</html>
